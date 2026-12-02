@@ -43,7 +43,7 @@ jobs:
         working-directory: frontend
         run: npm run build
         env:
-          VITE_API_URL: https://mandiq.onrender.com
+          VITE_API_URL: https://mandiq-3l0e.onrender.com
 
       # 6. google-services.json Secret se inject karo (agar GitHub Secret configured hai)
       - name: Inject google-services.json
