@@ -95,19 +95,43 @@ async function request<T>(
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
-  const res = await fetch(`${BASE_URL}${path}`, {
-    headers: { ...headers, ...(options?.headers as any) },
-    ...options,
-  });
 
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    const e = new Error(err.detail ?? `HTTP ${res.status}`) as Error & { status?: number };
-    e.status = res.status;
-    throw e;
+  const maxAttempts = 3;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await fetch(`${BASE_URL}${path}`, {
+        ...options,
+        headers: { ...headers, ...(options?.headers as any) },
+      });
+
+      // Render free-tier wake-up can briefly return 502/503/504 — retry before failing
+      if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 2500));
+        continue;
+      }
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        const e = new Error(err.detail ?? `HTTP ${res.status}`) as Error & { status?: number };
+        e.status = res.status;
+        throw e;
+      }
+
+      return res.json() as Promise<T>;
+    } catch (err: any) {
+      lastError = err;
+      // Retry only on network-level failures (e.g. cold-start connection drop), not 4xx API errors
+      const isHttpError = typeof err?.status === "number" && err.status < 500;
+      if (isHttpError || attempt === maxAttempts) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 2500));
+    }
   }
 
-  return res.json() as Promise<T>;
+  throw lastError;
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────

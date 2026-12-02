@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { Sprout, ChevronRight } from 'lucide-react';
 import { useT, type Lang } from '../../i18n';
 import { useAuth } from '../../AuthContext';
+import { mandiApi } from '../../mandiq-api';
 import { requestAllAppPermissions, unlockSpeakerAudio } from '../../permissions';
 import bgImage from '../../assets/mandiq-bg.png';
 
@@ -14,6 +15,9 @@ export function SplashScreen() {
   const { lang, setLang, t } = useT();
 
   useEffect(() => {
+    // App start hote hi Render backend ko silently wake-up karo taaki login/OTP fast chale
+    mandiApi.health().catch(() => {});
+
     // App start/install hote hi speaker, mic, notifications, aur location permissions request karo
     requestAllAppPermissions().catch(() => {});
 

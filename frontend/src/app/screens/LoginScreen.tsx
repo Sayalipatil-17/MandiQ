@@ -11,24 +11,38 @@ export function LoginScreen() {
   const { t } = useT();
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
+  const [wakingUp, setWakingUp] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (isAuthenticated || token || localStorage.getItem('mandiq_token')) {
       navigate('/home', { replace: true });
+      return;
     }
+    // Login screen khulte hi backend ko warm-up ping bhejo
+    mandiApi.health().catch(() => {});
   }, [isAuthenticated, token, navigate]);
 
   async function handleSendOtp() {
     setLoading(true);
+    setWakingUp(false);
     setError('');
+    const slowTimer = setTimeout(() => setWakingUp(true), 4000);
     try {
       const res = await mandiApi.sendOtp(phone);
       // Navigate to OTP screen and pass the phone and generated dev OTP
       navigate('/otp', { state: { mobile: phone, testingOtp: res.testing_otp } });
     } catch (e: any) {
-      setError(e?.status === 429 ? t('login.otpLimitError') : t('login.otpSendError'));
+      if (e?.status === 429) {
+        setError(t('login.otpLimitError'));
+      } else if (e?.status === 400) {
+        setError(t('login.otpSendError'));
+      } else {
+        setError(`${t('login.otpSendError')} (${e?.message || 'Network / Server waking up — please tap Send OTP again'})`);
+      }
     } finally {
+      clearTimeout(slowTimer);
+      setWakingUp(false);
       setLoading(false);
     }
   }
@@ -62,6 +76,12 @@ export function LoginScreen() {
             className="flex-1 bg-transparent outline-none text-lg font-bold tracking-wide placeholder-gray-300"
           />
         </div>
+
+        {wakingUp && !error && (
+          <p className="text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-xs font-medium">
+            Server connect ho raha hai, kripya 15-30 second intezaar karein...
+          </p>
+        )}
 
         {error && <p className="text-red-500 text-sm font-medium">{error}</p>}
 
